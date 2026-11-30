@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>게임 만들기</title>
+    <style>
+        body {
+            font-family: "Malgun Gothic", sans-serif;
+            margin: 20px;
+        }
+        canvas {
+            background-color: rgb(0, 0, 50);
+            border: 1px solid #999;
+            cursor: none;
+        }
+        #board {
+            font-size: 18px;
+        }
+        button {
+            font-size: 16px;
+            padding: 6px 14px;
+        }
+    </style>
+</head>
+<body>
+    <h3>운석 피하기</h3>
+    <p>마우스로 움직여 날아오는 운석을 피해 보세요. 5번 부딪히면 끝!</p>
+    <hr>
+    <p id="board">피한 운석: 0 개 / 충돌 횟수: 0 번 / 최고 점수: 0 개</p>
+    <button id="btn">시작</button>
+    <br><br>
+    <canvas id="myCanvas" width="1000" height="600"></canvas>
+
+    <script>
+        /*
+            이 예제에서 쓰는 것
+            - 이벤트: addEventListener('click'), addEventListener('mousemove'), e.offsetX
+            - 타이머: setInterval, clearInterval, (timer == null)로 시작/멈춤 바꾸기
+            - 캔버스: clearRect, fillRect, arc, fillText, drawImage
+            - 상태 저장: save(), translate(), rotate(), restore()
+            - 배열: push() (파괴적), filter() (비파괴적)
+        */
+        let canvas = document.getElementById('myCanvas');
+        let ctx = canvas.getContext('2d');
+        let btn = document.getElementById('btn');
+        let board = document.getElementById('board');
+
+        // 플레이어 이미지 (못 불러오면 사각형으로 대신 그린다)
+        let playerImg = new Image();
+        let playerReady = false;
+        playerImg.onload = function () {
+            playerReady = true;
+            draw();
+        };
+        playerImg.src = 'player.png';
+
+        let meteorImg = new Image();
+        let meteorReady = false;
+        meteorImg.onload = function () {
+            meteorReady = true;
+            draw();
+        };
+        meteorImg.src = 'meteor.png'
+
+        let meteorExImg = new Image();
+        let meteorExReady = false;
+        meteorExImg.onload = function () {
+            meteorExReady = true;
+            draw();
+        };
+        meteorExImg.src = 'meteorEx.png'
+
+        let playerW = 50;  // 플레이어 이미지 너비
+        let playerH = 50;   // 플레이어 이미지 높이
+        let playerX = 190;  // 플레이어 왼쪽 위 x (마우스로 바뀜)
+        let playerY = 150 - playerH - 10;
+
+        let meteorW = 50;
+        let meteorH = 50;
+
+        let meteorExW = 40;
+        let meteorExH = 40;
+
+        let meteors = [];   // 떨어지는 운석들
+        let score = 0;
+        let hit = 0;
+        let best = 0;
+        let frame = 0;     // 지금까지 몇 번 그렸는지
+        let timer = null;
+        let gameOver = false;
+
+        let meteorsEx = [];   // 떨어지는 특수 운석들
+
+        // 운석 하나 만들기: 배열에 넣는다 (push는 파괴적 메소드)
+        function addMeteor() {
+            meteors.push({
+                x: 25 + Math.random() * (canvas.width - 50),
+                y: -25,
+                // 점수가 오를수록 빨라진다
+                speed: 3 + Math.random() * 5 + score * 0.1,  
+                angle: Math.random() * 90,
+                done: false
+            });
+        }
+
+        // 운석 그리기
+        function drawMeteor(t) {
+            if (meteorReady) {
+                ctx.save();
+                ctx.translate(t.x, t.y);
+                ctx.rotate(t.angle);
+
+                ctx.drawImage(
+                    meteorImg,
+                    -meteorW / 2,
+                    -meteorH / 2,
+                    meteorW,
+                    meteorH
+                );
+
+                ctx.restore();
+            }
+        }
+
+        // 특수 운석 하나 만들기: 배열에 넣는다 (push는 파괴적 메소드)
+        function addMeteorEx() {
+            meteorsEx.push({
+                x: 25 + Math.random() * (canvas.width - 50),
+                y: -25,
+                // 점수가 오를수록 빨라진다
+                speed: 5 + Math.random() * 5 + score * 0.15,  
+                angle: Math.random() * 90,
+                done: false
+            });
+        }
+
+        // 특수 운석 그리기
+        function drawMeteorEx(t) {
+            if (meteorExReady) {
+                ctx.save();
+                ctx.translate(t.x, t.y);
+                ctx.rotate(t.angle);
+
+                ctx.drawImage(
+                    meteorExImg,
+                    -meteorExW / 2,
+                    -meteorExH / 2,
+                    meteorExW,
+                    meteorExH
+                );
+
+                ctx.restore();
+            }
+        }
+
+        // 플레이어 그리기
+        function drawPlayer() {
+            if(playerReady){
+                ctx.drawImage(playerImg, playerX, playerY, playerW, playerH);
+            }else{
+                // 사진이 없을 때: 사각형 그리기
+                ctx.fillStyle = 'skyblue';
+                ctx.fillRect(playerX, playerY, playerW, playerH);
+            }
+        }
+
+        // 화면 전체 다시 그리기
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            for (let i = 0; i < meteors.length; i++) {
+                drawMeteor(meteors[i]);
+            }
+
+            for (let j = 0; j < meteorsEx.length; j++) {
+                drawMeteorEx(meteorsEx[j]);
+            }
+
+            drawPlayer();
+
+            if(gameOver){
+                ctx.save();
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                ctx.fillStyle = 'white';
+                ctx.font = 'bold 32px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText('게임 종료! ' + score + '개 회피', canvas.width / 2, canvas.height / 2);
+                ctx.restore();
+            }
+        }
+
+        // 점수판 글자 바꾸기
+        function showBoard() {
+            board.innerHTML = '피한 운석: ' + score + ' 개 / 충돌 횟수: ' + hit + ' 번 / 최고 점수: ' + best + ' 개';
+        }
+
+        // 0.03초마다 실행: 움직이고 → 검사하고 → 그리기
+        // 게임 진행
+        function update() {
+            frame = frame + 1;
+
+            // 10번마다 일반 운석 생성
+            if(frame % 10 == 0){
+                addMeteor();
+            }
+
+            // 70번마다 특수 운석 생성
+            if(frame % 70 == 0){
+                addMeteorEx();
+            }
+
+            // 일반 운석 이동 및 충돌
+            for (let i = 0; i < meteors.length; i++) {
+                let t = meteors[i];
+
+                t.y = t.y + t.speed;
+                t.angle = t.angle + 0.05;
+
+                // 플레이어와 충돌했는지 감지
+                if(
+                    t.x + meteorW / 2 >= playerX &&
+                    t.x - meteorW / 2 <= playerX + playerW &&
+                    t.y + meteorH / 2 >= playerY &&
+                    t.y - meteorH / 2 <= playerY + playerH
+                ){
+                    t.done = true;
+                    hit = hit + 1;
+                }
+
+                // 바닥으로 떨어졌는지 감지
+                if(t.y > canvas.height + meteorH / 2){
+                    t.done = true;
+                    score = score + 1;
+                }
+            }
+
+            // 일반 운석 제거
+            meteors = meteors.filter(function (t) {
+                return t.done == false;
+            });
+
+
+            // 특수 운석 이동 및 충돌
+            for (let i = 0; i < meteorsEx.length; i++) {
+                let t = meteorsEx[i];
+
+                t.y = t.y + t.speed;
+                t.angle = t.angle + 0.05;
+
+                // 플레이어와 충돌했는지 감지
+                if(
+                    t.x + meteorExW / 2 >= playerX &&
+                    t.x - meteorExW / 2 <= playerX + playerW &&
+                    t.y + meteorExH / 2 >= playerY &&
+                    t.y - meteorExH / 2 <= playerY + playerH
+                ){
+                    t.done = true;
+                    hit = hit + 1;
+                }
+
+                // 바닥으로 떨어졌는지 감지
+                if(t.y > canvas.height + meteorExH / 2){
+                    t.done = true;
+                    score = score + 5;
+                }
+            }
+
+            // 특수 운석 제거
+            meteorsEx = meteorsEx.filter(function (t) {
+                return t.done == false;
+            });
+
+
+            // 최고 점수 갱신
+            if(score > best){
+                best = score;
+            }
+
+            // 5회 충돌 시 게임 종료
+            else if(hit >= 5){
+                gameOver = true;
+                clearInterval(timer);
+                timer = null;
+                btn.innerHTML = '다시 시작';
+            }
+
+            showBoard();
+            draw();
+        }
+
+        // 마우스를 움직이면 플레이어 이미지가 따라온다 (가운데가 마우스 위치)
+        canvas.addEventListener('mousemove', function (e) {
+            playerX = e.offsetX - playerW / 2;
+            if(playerX < 0){
+                playerX = 0;
+            }
+            if(playerX > canvas.width - playerW){
+                playerX = canvas.width - playerW;
+            }
+            if(timer == null){
+                draw();   
+            }
+        });
+
+        canvas.addEventListener('mousemove', function (e) {
+            playerY = e.offsetY - playerH / 2;
+            if(playerY < 0){
+                playerY = 0;
+            }
+            if(playerY > canvas.height - playerH){
+                playerY = canvas.height - playerH;
+            }
+            if(timer == null){
+                draw();   
+            }
+        });
+
+        // 버튼 하나로 시작 / 멈춤 / 다시 시작
+        btn.addEventListener('click', function () {
+            if(gameOver){
+                meteors = [];
+                meteorsEx = [];
+                score = 0;
+                hit = 0;
+                frame = 0;
+                gameOver = false;
+                showBoard();
+            }
+
+            if(timer == null){
+                timer = setInterval(update, 30);
+                btn.innerHTML = '멈춤';
+            }else{
+                clearInterval(timer);
+                timer = null;
+                btn.innerHTML = '계속';
+            }
+        });
+
+        draw();
+    </script>
+</body>
+</html>
